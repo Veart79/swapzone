@@ -218,6 +218,40 @@ header('Cache-Control: no-store');
 		z-index: 20;
 	}
 	.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+	/* ---- окно помощи ---- */
+	dialog {
+		border: 0; padding: 0;
+		width: calc(100% - 24px); max-width: 720px;
+		max-height: 86vh;
+		border-radius: 16px;
+		background: var(--card); color: var(--text);
+		box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+	}
+	dialog[open] { display: flex; flex-direction: column; }
+	dialog::backdrop { background: rgba(10, 14, 24, .55); backdrop-filter: blur(2px); }
+	.dlg-head {
+		display: flex; align-items: center; gap: 12px;
+		padding: 14px 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	.dlg-head h2 { margin: 0; font-size: 18px; flex: 1; }
+	.dlg-body { overflow: auto; padding: 4px 18px 18px; line-height: 1.5; }
+	.dlg-body h3 { margin: 18px 0 6px; font-size: 15px; }
+	.dlg-body ul { margin: 0; padding-left: 20px; }
+	.dlg-body li { margin: 3px 0; }
+	.dlg-body p { margin: 6px 0; }
+	.dlg-body code, .dlg-body pre {
+		font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		background: var(--btn-bg);
+		border-radius: 6px;
+	}
+	.dlg-body code { padding: 1px 6px; }
+	.dlg-body pre { padding: 10px 12px; overflow-x: auto; cursor: copy; margin: 8px 0; white-space: pre; }
+	.dlg-body pre:hover { background: var(--btn-hover); }
+	.note { padding: 8px 12px; border-radius: 10px; background: var(--btn-bg); margin: 8px 0; }
+	.note.warn { border-left: 4px solid var(--warn); }
+	.note.ok { border-left: 4px solid var(--ok); }
 	@media (max-width: 600px) {
 		body { padding: 10px; }
 		button .label { display: none; }
@@ -273,10 +307,79 @@ header('Cache-Control: no-store');
 		<?php if ($space !== ''): ?>
 			<button id="btnLink" title="Скопировать адрес этого пространства">🔗 <span class="label">Скопировать ссылку</span></button>
 		<?php endif; ?>
+		<button id="btnHelp" title="Что умеет приложение, curl, пространства, ограничения">❓ <span class="label">Помощь</span></button>
 		<span class="spacer"></span>
 		<span class="hint" id="limitsHint"></span>
 	</div>
 </div>
+
+<dialog id="help">
+	<div class="dlg-head">
+		<h2>❓ Помощь</h2>
+		<button id="helpClose" title="Закрыть (Esc)">✕</button>
+	</div>
+	<div class="dlg-body">
+		<div class="note" id="helpProto"></div>
+
+		<h3>📝 Как это работает</h3>
+		<ul>
+			<li>Печатаете — текст сам сохраняется на сервере (через долю секунды) и появляется на всех устройствах, где открыт <b>тот же адрес</b>.</li>
+			<li>Другие устройства подтягивают изменения по таймеру (⏱ внизу, по умолчанию 5 с) и сразу при возврате на вкладку. Свой несохранённый ввод чужое обновление не затрёт.</li>
+			<li>Если правят с двух устройств одновременно — побеждает последнее сохранение.</li>
+			<li>🗑 «Очистить» стирает только текст, файлы остаются. 💾 «Текст в файл» скачивает текст как <code>file.txt</code>.</li>
+		</ul>
+
+		<h3>📎 Файлы и скриншоты</h3>
+		<ul>
+			<li>Перетащите файлы в любое место окна, нажмите «📎 Файл» или вставьте скриншот через <b>Ctrl+V</b>. Текст, скопированный из Word или браузера, вставляется как обычный текст.</li>
+			<li>Клик по картинке открывает её; «⬇️» скачивает, «✕» удаляет, «📋» копирует картинку в буфер (только https).</li>
+			<li>Лимиты: файл до <b data-help="file"></b> МБ, до <b data-help="quota"></b> МБ и 100 файлов на пространство. Файлы хранятся <b data-help="ttl"></b> дн., потом удаляются сами.</li>
+		</ul>
+
+		<h3>🔒 Пространства (приватные адреса)</h3>
+		<ul>
+			<li><code data-tpl="{H}/"></code> — общее пространство: видно всем, кто знает адрес.</li>
+			<li><code data-tpl="{H}/myname"></code> — отдельное пространство со своим текстом и файлами. Ничего создавать не нужно: просто допишите имя в адресной строке — оно появится при первой записи.</li>
+			<li>Имя: латиница, цифры, <code>_</code> и <code>-</code>, до 64 символов, регистр не важен.</li>
+			<li>Имя работает как пароль. Короткое (<code>work</code>) удобно запомнить, но легко угадать. Длинное случайное подобрать нельзя — его даёт кнопка «🔑 Новое приватное пространство».</li>
+			<li>«🔗 Скопировать ссылку» (в приватном пространстве) копирует адрес, чтобы открыть его на другой машине.</li>
+			<li>Пустые пространства через неделю удаляются.</li>
+		</ul>
+
+		<h3>💻 curl (когда нет браузера)</h3>
+		<p>Клик по команде копирует её. Без имени в адресе работа идёт с общим пространством.</p>
+<pre data-tpl="# прочитать текст
+curl {H}/{S}?raw
+
+# записать текст (именно --data-binary, а не -d: -d съедает переводы строк)
+echo 'привет' | curl --data-binary @- {H}/{S}?raw
+curl --data-binary @notes.txt {H}/{S}?raw
+
+# загрузить файл (слэш в конце адреса обязателен)
+curl -T report.pdf {H}/{S}/
+
+# список файлов (id, размер, имя) и скачивание
+curl {H}/{S}?list
+curl -o file.bin '{H}/{S}?f=latest'     # самый новый файл
+curl -o file.bin '{H}/{S}?f=ID'         # файл по id"></pre>
+		<p>Для имён файлов не на латинице скачивайте с <code>-o имя</code>: <code>curl -OJ</code> такие имена портит.</p>
+
+		<h3>🌐 http и https</h3>
+		<ul>
+			<li><b>Везде работает:</b> ввод и синхронизация текста, «Копировать», файлы, перетаскивание, Ctrl+V (текст и скриншоты), curl.</li>
+			<li><b>Только на https</b> (или на localhost): кнопка «📥 Вставить» и «📋» у картинки. Браузеры не дают сайтам по http читать буфер обмена и класть в него картинки. При этом Ctrl+V работает всегда.</li>
+		</ul>
+
+		<h3>⚠️ Безопасность</h3>
+		<ul>
+			<li>Паролей нет специально — ради скорости. Кто знает адрес, тот читает и пишет.</li>
+			<li>Не храните ничего ценного в общем пространстве. Для секретов берите длинное случайное имя и очищайте после передачи.</li>
+			<li>Имя пространства остаётся в истории браузера и в логах сервера.</li>
+		</ul>
+
+		<p class="hint">Закрыть окно: Esc, ✕ или клик мимо.</p>
+	</div>
+</dialog>
 
 <div class="drop" id="drop"><div>📂 Отпустите, чтобы загрузить</div></div>
 <div class="toast" id="toast"></div>
@@ -318,6 +421,7 @@ header('Cache-Control: no-store');
 	let toastTimer = null;
 	function toast(msg, ms = 1800) {
 		const t = $('toast');
+		(document.querySelector('dialog[open]') || document.body).append(t);   // модальное окно перекрывает остальную страницу
 		t.textContent = msg;
 		t.classList.add('show');
 		clearTimeout(toastTimer);
@@ -548,12 +652,16 @@ header('Cache-Control: no-store');
 			await navigator.clipboard.writeText(text);
 			return;
 		}
-		// запасной вариант для http
-		const prevStart = ta.selectionStart, prevEnd = ta.selectionEnd;
-		ta.focus();
-		ta.select();
+		// запасной вариант для http: временное поле с нужным текстом.
+		// Внутрь открытого окна — иначе остальная страница для него «inert» и копирование не сработает.
+		const prev = document.activeElement;
+		const t = el('textarea', { value: text });
+		t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+		(document.querySelector('dialog[open]') || document.body).append(t);
+		t.select();
 		const ok = document.execCommand('copy');
-		ta.setSelectionRange(prevStart, prevEnd);
+		t.remove();
+		if (prev && prev.focus) prev.focus();
 		if (!ok) throw new Error('copy failed');
 	}
 
@@ -643,15 +751,41 @@ header('Cache-Control: no-store');
 	};
 
 	if ($('btnLink')) $('btnLink').onclick = async () => {
-		try { await navigator.clipboard.writeText(location.href); toast('🔗 Ссылка скопирована'); }
-		catch (e) {
-			// http: копируем через временное поле
-			const t = el('input', { value: location.href });
-			document.body.append(t); t.select();
-			toast(document.execCommand('copy') ? '🔗 Ссылка скопирована' : '⚠️ Не удалось скопировать');
-			t.remove();
-		}
+		try { await copyText(location.href); toast('🔗 Ссылка скопирована'); }
+		catch (e) { toast('⚠️ Не удалось скопировать'); }
 	};
+
+	// ---------- помощь ----------
+	const help = $('help');
+
+	function openHelp() {
+		const H = location.origin + BASE.replace(/\/$/, '');
+		const S = SPACE || 'myspace';                    // в примерах curl показываем текущее пространство
+		const fill = s => s.replaceAll('{H}', H).replaceAll('{S}', S);
+
+		help.querySelectorAll('[data-tpl]').forEach(n => { n.textContent = fill(n.dataset.tpl); });
+		const vals = { file: limits.file >> 20, quota: limits.quota >> 20, ttl: limits.ttl ? Math.round(limits.ttl / 86400) : '∞' };
+		help.querySelectorAll('[data-help]').forEach(n => { n.textContent = vals[n.dataset.help]; });
+
+		const proto = $('helpProto');
+		if (window.isSecureContext) {
+			proto.className = 'note ok';
+			proto.textContent = '🔒 Страница открыта по https (или localhost) — доступны все функции.';
+		} else {
+			proto.className = 'note warn';
+			proto.textContent = '⚠️ Страница открыта по http: кнопка «📥 Вставить» и копирование картинок недоступны (Ctrl+V при этом работает). Откройте по https — будет доступно всё.';
+		}
+		help.showModal();
+		help.querySelector('.dlg-body').scrollTop = 0;
+	}
+
+	$('btnHelp').onclick = openHelp;
+	$('helpClose').onclick = () => help.close();
+	help.addEventListener('click', e => { if (e.target === help) help.close(); });   // клик по затемнению
+	help.querySelectorAll('pre').forEach(pre => pre.addEventListener('click', async () => {
+		try { await copyText(pre.textContent); toast('✅ Команды скопированы'); }
+		catch (e) { toast('⚠️ Не удалось скопировать'); }
+	}));
 
 	$('interval').onchange = setPolling;
 

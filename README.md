@@ -1,102 +1,110 @@
-# 📋 Online Clipboard
+**English** | [Русский](README.ru.md)
 
-Простейший онлайн-буфер обмена: открыл страницу на одной машине, вставил текст или файл — забрал на другой.
-Без регистрации, без мессенджеров и почты. Подходит, когда на машине нет ничего, кроме браузера (или даже только `curl`).
+# 📋 Swap Zone
 
-- Текст синхронизируется автоматически, пока вы печатаете.
-- Файлы и картинки: перетаскивание, кнопка 📎 или **Ctrl+V** для скриншота.
-- Отдельные пространства по адресу `/clip/любое-имя` — длинное случайное имя работает как пароль.
-- Доступ из консоли через `curl`.
-- Встроенная справка: кнопка «❓ Помощь» (окно на той же странице, примеры curl подставляют ваш адрес).
-- Два PHP-файла (страница и API), без фреймворков, БД и внешних CDN. Светлая и тёмная тема.
+A minimal online clipboard: open the page on one machine, paste text or a file, pick it up on another.
+No sign-up, no messengers, no e-mail. Handy when a machine has nothing but a browser (or even just `curl`).
 
-> ⚠️ Аутентификации нет **намеренно**: это про скорость и простоту. Любой, кто знает адрес
-> (или открыл `/clip/` без имени), может читать и писать. Не передавайте секреты через общее пространство;
-> для приватности используйте длинное случайное имя (кнопка «🔑 Новое приватное пространство»).
+- Text syncs automatically as you type.
+- Files and images: drag & drop, the 📎 button, or **Ctrl+V** for screenshots.
+- Separate spaces at `/clip/any-name` — a long random name works as a password.
+- Console access via `curl`.
+- Built-in help: the "❓ Help" button (a dialog on the same page; curl examples are filled in with your own address).
+- Two PHP files (page and API), no frameworks, no database, no external CDNs. Light and dark themes.
 
-## Требования
+> ⚠️ There is **no authentication, by design**: it is all about speed and simplicity. Anyone who knows the address
+> (or opens `/clip/` without a name) can read and write. Do not pass secrets through the shared space;
+> for privacy use a long random name (the "🔑 New private space" button).
 
-- Apache 2.4 с `mod_rewrite` и `AllowOverride All` для этой папки
+> The UI is currently in Russian.
+
+## Requirements
+
+- Apache 2.4 with `mod_rewrite` and `AllowOverride All` for this directory
 - PHP 8.1+ (`mbstring`)
-- Для php-fpm лимиты загрузки берутся из `.user.ini`, для mod_php — из `.htaccess`
+- Upload limits come from `.user.ini` for php-fpm and from `.htaccess` for mod_php
 
-Nginx не проверялся: правила из `.htaccess` придётся перенести в `location` вручную.
+Nginx has not been tested: the rules from `.htaccess` have to be ported to `location` blocks by hand.
 
-## Установка
+## Installation
 
 ```bash
-git clone <repo> /var/www/html/clip        # любая папка внутри веб-корня
+git clone https://github.com/Veart79/swapzone.git /var/www/html/clip   # any directory inside the web root
 sudo chown -R www-data:www-data /var/www/html/clip/data
 sudo chmod -R 775 /var/www/html/clip/data
 ```
 
-Всё. Откройте `https://example.com/clip/`.
+That's it. Open `https://example.com/clip/`.
 
-Данные хранятся в `data/` (прямой доступ закрыт через `data/.htaccess`).
-Если веб-сервер не Apache, закройте эту папку от доступа извне самостоятельно.
+Data is stored in `data/` (direct access is blocked by `data/.htaccess`).
+If your web server is not Apache, block that directory from outside access yourself.
 
-## Пространства
+## Spaces
 
-| Адрес | Что это |
+| Address | What it is |
 |---|---|
-| `/clip/` | общее пространство |
-| `/clip/имя` | отдельное пространство: свой текст и свои файлы |
+| `/clip/` | the shared space |
+| `/clip/name` | a separate space: its own text and its own files |
 
-Имя: латиница, цифры, `_` и `-`, до 64 символов, регистр не важен.
+Name: Latin letters, digits, `_` and `-`, up to 64 characters, case-insensitive.
 
 ## curl
 
-Адрес без имени — общее пространство, с именем — отдельное. Везде ниже `$H` — это `https://example.com/clip`.
+An address without a name is the shared space; with a name it is a separate space. Below, `$H` stands for `https://example.com/clip`.
 
 ```bash
-# Прочитать текст
+# Read the text
 curl $H/myspace?raw
 
-# Записать текст (используйте --data-binary, а не -d: -d съедает переводы строк)
+# Write the text (use --data-binary, not -d: -d strips newlines)
 echo "hello" | curl --data-binary @- $H/myspace?raw
 curl --data-binary @notes.txt $H/myspace?raw
 
-# Загрузить файл (обратите внимание на / в конце)
+# Upload a file (note the trailing /)
 curl -T report.pdf $H/myspace/
-curl -T report.pdf $H/            # в общее пространство
+curl -T report.pdf $H/            # to the shared space
 
-# Список файлов: id, размер, имя
+# List files: id, size, name
 curl $H/myspace?list
 
-# Скачать самый новый файл или файл по id
+# Download the newest file, or a file by id
 curl -o file.bin "$H/myspace?f=latest"
 curl -o file.bin "$H/myspace?f=<id>"
-curl -OJ "$H/myspace?f=latest"    # с исходным именем (для не-ASCII имён используйте -o)
+curl -OJ "$H/myspace?f=latest"    # keep the original name (use -o for non-ASCII names)
 ```
 
-## Лимиты
+## Limits
 
-Настраиваются константами в начале `sync.php`:
+Set via constants at the top of `sync.php`:
 
-| Константа | По умолчанию | |
+| Constant | Default | |
 |---|---|---|
-| `MAX_FILE` | 50 МБ | один файл |
-| `MAX_QUOTA` | 200 МБ | все файлы одного пространства |
-| `MAX_FILES` | 100 | файлов в пространстве |
-| `MAX_SPACES` | 200 | именованных пространств |
-| `MAX_TEXT` | 2 МБ | текст |
-| `FILE_TTL` | 7 дней | через сколько файлы удаляются (`0` — хранить вечно) |
+| `MAX_FILE` | 50 MB | a single file |
+| `MAX_QUOTA` | 200 MB | all files in one space |
+| `MAX_FILES` | 100 | files per space |
+| `MAX_SPACES` | 200 | named spaces |
+| `MAX_TEXT` | 2 MB | text |
+| `FILE_TTL` | 7 days | how long files are kept before deletion (`0` — keep forever) |
 
-Лимит размера файла также зависит от `upload_max_filesize` и `post_max_size` (см. `.htaccess` и `.user.ini`).
+The maximum file size also depends on `upload_max_filesize` and `post_max_size` (see `.htaccess` and `.user.ini`).
 
-## Безопасность
+## Security
 
-- Файлы отдаются только как скачивание (`attachment`), кроме картинок (png, jpg, gif, webp, bmp), которые показываются в странице. SVG и HTML никогда не отображаются.
-- Имена файлов очищаются, обход каталогов невозможен; файл доступен только по случайному id из 64 бит внутри своего пространства.
-- Имя пространства попадает в логи веб-сервера и историю браузера. Для действительно секретных данных используйте другое средство.
-- Чтобы закрыть доступ извне целиком, поставьте HTTP Basic Auth или ограничение по IP средствами веб-сервера.
+- Files are served as downloads only (`attachment`), except images (png, jpg, gif, webp, bmp), which are shown inline. SVG and HTML are never rendered.
+- File names are sanitized and directory traversal is not possible; a file is reachable only by its random 64-bit id inside its own space.
+- A space name ends up in web server logs and browser history. Use another tool for genuinely secret data.
+- To lock the whole thing down, put HTTP Basic Auth or an IP restriction in front of it at the web server level.
 
-## Структура
+## Layout
 
 ```
-index.php    страница (HTML, CSS, JS в одном файле)
-sync.php     API: текст, файлы, curl-режим
-.htaccess    маршрутизация /clip/имя, лимиты загрузки (mod_php)
-.user.ini    лимиты загрузки (php-fpm)
-data/        хранилище (в git не попадает)
+index.php    the page (HTML, CSS and JS in one file)
+sync.php     API: text, files, curl mode
+.htaccess    /clip/name routing, upload limits (mod_php)
+.user.ini    upload limits (php-fpm)
+data/        storage (not tracked by git)
 ```
+
+## License
+
+[MIT](LICENSE)
